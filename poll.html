@@ -323,10 +323,9 @@
 
     async function cloudFetchAll() {
       try {
-        const ts = Date.now();
         const [stRes, vtRes] = await Promise.all([
-          fetch(SUPABASE_URL + '/rest/v1/poll_state?id=eq.1&select=step,phase&_t=' + ts, { headers: sbHeaders(), cache: 'no-store' }),
-          fetch(SUPABASE_URL + '/rest/v1/poll_votes?select=id,step,option_idx,voter_id&_t=' + ts, { headers: sbHeaders(), cache: 'no-store' })
+          fetch(SUPABASE_URL + '/rest/v1/poll_state?id=eq.1&select=step,phase', { headers: sbHeaders(), cache: 'no-store' }),
+          fetch(SUPABASE_URL + '/rest/v1/poll_votes?select=id,step,option_idx,voter_id', { headers: sbHeaders(), cache: 'no-store' })
         ]);
         if (!stRes.ok || !vtRes.ok) {
           updateSyncBanner(false, 'Ошибка базы (' + stRes.status + '/' + vtRes.status + ') — проверьте, выполнен ли SQL-запрос в Supabase');
