@@ -70,8 +70,8 @@
       <!-- Waiting Screen -->
       <div id="guestWaiting" class="hidden p-7 sm:p-10 rounded-2xl bg-pine/80 border gold-border text-center space-y-5">
         <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full border gold-border bg-forest/80 text-xs text-goldSoft">
-          <span class="w-2 h-2 rounded-full bg-gold animate-pulse"></span>
-          <span>Подключено к сессии</span>
+          <span id="guestSyncDot" class="w-2 h-2 rounded-full bg-gold animate-pulse"></span>
+          <span id="guestSyncText">Подключение к сессии...</span>
         </div>
         <h1 class="font-serif text-3xl sm:text-4xl font-bold leading-tight">
           <span class="gold-gradient-text">2027:</span> Вызовы и перспективы
@@ -359,10 +359,10 @@
       }
       render();
       try {
-        const res = await fetch(SUPABASE_URL + '/rest/v1/poll_state?id=eq.1', {
-          method: 'PATCH',
-          headers: sbHeaders({ 'Prefer': 'return=representation' }),
-          body: JSON.stringify({ step: newStep, phase: newPhase })
+        const res = await fetch(SUPABASE_URL + '/rest/v1/poll_state?on_conflict=id', {
+          method: 'POST',
+          headers: sbHeaders({ 'Prefer': 'resolution=merge-duplicates,return=representation' }),
+          body: JSON.stringify({ id: 1, step: newStep, phase: newPhase })
         });
         if (!res.ok) {
           const errTxt = await res.text();
@@ -428,15 +428,20 @@
     function updateSyncBanner(ok, errMsg) {
       const dot = document.getElementById('syncDot');
       const txt = document.getElementById('syncStatusText');
+      const gDot = document.getElementById('guestSyncDot');
+      const gTxt = document.getElementById('guestSyncText');
       if (!isCloud) {
         dot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400 shrink-0';
-        txt.textContent = 'Локальный режим (предпросмотр). Для синхронизации 20 телефонов вставьте 2 ключа Supabase в код.';
+        txt.textContent = 'Локальный режим (предпросмотр).';
+        if (gDot) { gDot.className = 'w-2 h-2 rounded-full bg-amber-400'; gTxt.textContent = 'Локальный режим'; }
       } else if (ok) {
         dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400 shrink-0';
         txt.textContent = 'Онлайн-синхронизация активна (до 20+ устройств)';
+        if (gDot) { gDot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse'; gTxt.textContent = 'Подключено к сессии'; }
       } else {
         dot.className = 'w-2.5 h-2.5 rounded-full bg-red-400 shrink-0';
         txt.textContent = errMsg || 'Нет связи с базой — проверьте интернет или ключи Supabase';
+        if (gDot) { gDot.className = 'w-2 h-2 rounded-full bg-red-400'; gTxt.textContent = errMsg ? 'Ошибка связи с сервером' : 'Нет связи с сервером (проверьте интернет)'; }
       }
     }
 
