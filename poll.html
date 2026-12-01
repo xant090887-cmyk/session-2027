@@ -1,0 +1,683 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>2027: Вызовы и перспективы — Интерактив у камина</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            forest: '#091813',
+            pine: '#0F261E',
+            pineLight: '#16352A',
+            gold: '#D4B475',
+            goldSoft: '#E5CFA0',
+            ivory: '#F6F4EE',
+            muted: '#A3B3AC'
+          },
+          fontFamily: {
+            serif: ['"Cormorant Garamond"', 'Georgia', 'serif'],
+            sans: ['Inter', 'system-ui', 'sans-serif']
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      background-color: #091813;
+      color: #F6F4EE;
+      font-family: 'Inter', system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    .gold-border { border-color: rgba(212, 180, 117, 0.28); }
+    .gold-gradient-text {
+      background: linear-gradient(135deg, #E8D5A7 0%, #C69E57 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .bar-fill { transition: width 0.6s cubic-bezier(0.22, 1, 0.36, 1); }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col selection:bg-gold/30 selection:text-ivory">
+
+  <!-- Top Bar -->
+  <header class="border-b gold-border bg-forest/95 backdrop-blur sticky top-0 z-30">
+    <div class="max-w-3xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <span class="inline-block w-2 h-2 rounded-full bg-gold shrink-0"></span>
+        <span class="text-xs uppercase tracking-[0.16em] text-goldSoft font-medium truncate">2027 · Беседа у камина</span>
+      </div>
+      <div id="modeSwitchWrap" class="flex items-center gap-1.5 shrink-0">
+        <button id="btnViewGuest" type="button" class="px-3 py-1.5 rounded-lg text-xs font-medium border gold-border transition-colors">Участник</button>
+        <button id="btnViewHost" type="button" class="px-3 py-1.5 rounded-lg text-xs font-medium border gold-border transition-colors">Ведущий</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="flex-1 max-w-3xl w-full mx-auto px-4 py-6 sm:py-10 space-y-6">
+
+    <!-- ==================== GUEST VIEW ==================== -->
+    <section id="guestView" class="space-y-6">
+
+      <!-- Waiting Screen -->
+      <div id="guestWaiting" class="hidden p-7 sm:p-10 rounded-2xl bg-pine/80 border gold-border text-center space-y-5">
+        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full border gold-border bg-forest/80 text-xs text-goldSoft">
+          <span class="w-2 h-2 rounded-full bg-gold animate-pulse"></span>
+          <span>Подключено к сессии</span>
+        </div>
+        <h1 class="font-serif text-3xl sm:text-4xl font-bold leading-tight">
+          <span class="gold-gradient-text">2027:</span> Вызовы и перспективы
+        </h1>
+        <p class="text-sm sm:text-base text-muted max-w-md mx-auto leading-relaxed">
+          Вы в игре. Не закрывайте страницу — вопрос появится на этом экране автоматически, как только ведущий откроет голосование.
+        </p>
+      </div>
+
+      <!-- Active Question / Results Screen -->
+      <div id="guestActive" class="hidden space-y-5">
+        <div class="p-5 sm:p-7 rounded-2xl bg-pine/85 border gold-border space-y-4">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <span id="gTag" class="text-xs uppercase tracking-wider text-gold font-semibold"></span>
+            <span id="gPhaseBadge" class="text-xs px-2.5 py-1 rounded-full border gold-border bg-forest/80 text-goldSoft"></span>
+          </div>
+          <p id="gStory" class="text-sm text-muted leading-relaxed"></p>
+          <h2 id="gQuestion" class="font-serif text-2xl sm:text-3xl font-bold text-ivory leading-snug"></h2>
+
+          <!-- Voting Options -->
+          <div id="gOptions" class="space-y-3 pt-2"></div>
+
+          <!-- Results Bars -->
+          <div id="gResults" class="hidden space-y-3.5 pt-2"></div>
+
+          <div id="gFooterNote" class="pt-3 border-t gold-border flex items-center justify-between text-xs text-muted">
+            <span id="gVoteHint">Нажмите на вариант ответа</span>
+            <span id="gVoteCount"></span>
+          </div>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- ==================== HOST VIEW ==================== -->
+    <section id="hostView" class="hidden space-y-5">
+
+      <!-- Status Banner -->
+      <div id="syncBanner" class="p-3.5 rounded-xl border gold-border bg-pine/60 flex flex-wrap items-center justify-between gap-3 text-xs">
+        <div class="flex items-center gap-2">
+          <span id="syncDot" class="w-2.5 h-2.5 rounded-full bg-amber-400 shrink-0"></span>
+          <span id="syncStatusText" class="text-ivory/90">Локальный режим (предпросмотр). Для синхронизации 20 телефонов вставьте 2 ключа Supabase в код.</span>
+        </div>
+        <button id="btnToggleQr" type="button" class="px-3.5 py-1.5 rounded-lg bg-gold text-forest font-semibold hover:bg-goldSoft transition-colors">
+          Показать QR-код
+        </button>
+      </div>
+
+      <!-- QR Code Panel -->
+      <div id="qrPanel" class="hidden p-6 rounded-2xl bg-pine/95 border gold-border text-center space-y-4">
+        <div class="flex items-center justify-between">
+          <h3 class="font-serif text-2xl font-bold text-ivory">QR-код для участников</h3>
+          <button id="btnCloseQr" type="button" class="text-xs text-muted hover:text-ivory px-2 py-1">Закрыть ✕</button>
+        </div>
+        <p class="text-xs text-muted">Участники сканируют код один раз — дальше вопросы и результаты обновляются у них автоматически.</p>
+        <div class="inline-block p-4 bg-white rounded-xl shadow-lg">
+          <div id="qrContainer" class="flex items-center justify-center min-w-[200px] min-h-[200px]"></div>
+        </div>
+        <div class="flex items-center justify-center gap-2 flex-wrap">
+          <code id="guestLinkDisplay" class="text-xs text-goldSoft bg-forest px-3 py-1.5 rounded-lg border gold-border break-all"></code>
+          <button id="btnCopyLink" type="button" class="px-3 py-1.5 rounded-lg border gold-border bg-forest text-xs text-ivory hover:bg-pineLight">Копировать</button>
+        </div>
+        <div id="copyFeedback" class="text-xs text-goldSoft h-4"></div>
+      </div>
+
+      <!-- Step Selector -->
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2" id="hostStepButtons"></div>
+
+      <!-- Current Question Card & Controls -->
+      <div class="p-5 sm:p-6 rounded-2xl bg-pine/85 border gold-border space-y-5">
+        <div class="flex items-start justify-between gap-3 flex-wrap">
+          <div>
+            <div id="hTag" class="text-xs uppercase tracking-wider text-gold font-semibold"></div>
+            <h2 id="hTitle" class="font-serif text-2xl sm:text-3xl font-bold text-ivory mt-1"></h2>
+          </div>
+          <div class="text-right">
+            <div class="text-xs text-muted">Проголосовало</div>
+            <div class="text-2xl font-bold text-gold"><span id="hVoteCount">0</span> <span class="text-sm font-normal text-muted">/ 20</span></div>
+          </div>
+        </div>
+
+        <p id="hStory" class="text-sm text-muted leading-relaxed"></p>
+
+        <!-- Primary Controls -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <button id="btnPhaseWaiting" type="button" class="px-4 py-3 rounded-xl border gold-border text-sm font-medium transition-colors">
+            1. Экран ожидания
+          </button>
+          <button id="btnPhaseVoting" type="button" class="px-4 py-3 rounded-xl border gold-border text-sm font-semibold transition-colors">
+            2. Открыть вопрос
+          </button>
+          <button id="btnPhaseResults" type="button" class="px-4 py-3 rounded-xl border gold-border text-sm font-semibold transition-colors">
+            3. Показать результаты
+          </button>
+        </div>
+
+        <!-- Live Results Preview for Host -->
+        <div class="pt-3 border-t gold-border space-y-3">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <span class="text-xs uppercase tracking-wider text-goldSoft font-medium">Текущие ответы (видны ведущему сразу)</span>
+            <div class="flex items-center gap-2">
+              <button id="btnDemoVote" type="button" class="px-2.5 py-1 rounded-lg border gold-border bg-forest text-xs text-goldSoft hover:bg-pineLight">+ Тест-голос</button>
+              <button id="btnResetVotes" type="button" class="px-2.5 py-1 rounded-lg border border-red-400/40 bg-forest text-xs text-red-300 hover:bg-red-950/50">Сбросить</button>
+            </div>
+          </div>
+          <div id="hResults" class="space-y-2.5"></div>
+        </div>
+
+        <!-- Bridge prompt for DS -->
+        <div class="p-4 rounded-xl bg-forest/80 border gold-border space-y-1">
+          <div class="text-xs uppercase tracking-wider text-gold">Мостик для Дмитрия Сергеевича</div>
+          <p id="hBridge" class="text-sm text-ivory/90 leading-relaxed"></p>
+        </div>
+
+        <!-- Next / Prev Navigation -->
+        <div class="flex items-center justify-between pt-2">
+          <button id="btnPrevStep" type="button" class="px-4 py-2 rounded-lg border gold-border bg-forest text-sm text-ivory hover:bg-pineLight transition-colors">← Предыдущий</button>
+          <button id="btnNextStep" type="button" class="px-5 py-2 rounded-lg bg-gold text-forest font-semibold text-sm hover:bg-goldSoft transition-colors">Следующий вопрос →</button>
+        </div>
+      </div>
+
+    </section>
+
+  </main>
+
+  <footer class="border-t gold-border py-4 text-center text-xs text-muted">
+    2 декабря 2026 · Pine Creek Golf Resort · Закрытая стратегическая сессия
+  </footer>
+
+  <script>
+    // =========================================================================
+    // НАСТРОЙКА СИНХРОНИЗАЦИИ ДЛЯ 20 ТЕЛЕФОНОВ (SUPABASE, БЕСПЛАТНО)
+    // Чтобы 20 разных телефонов голосовали в реальном времени, вставьте сюда
+    // URL проекта и anon-ключ из Supabase (Settings -> API).
+    // Если оставить пустыми — работает локальный режим предпросмотра.
+    // =========================================================================
+    const SUPABASE_URL = 'https://kcepnpusfqduvheegyxf.supabase.co';
+    const SUPABASE_ANON_KEY = 'sb_publishable_zOSE0KwDOf6DuT9LMq_W6A_oAtXM505';
+
+    const QUESTIONS = [
+      {
+        shortLabel: '1. Смирнов',
+        tag: 'Блок 1 · Перед В.В. Смирновым (Госдума)',
+        story: 'Николай Лесков, «Левша». Знаменитый тульский мастер подковал английскую блоху, но после этого она перестала танцевать. Представим, что Левша работает на уральском заводе в 2027 году.',
+        question: 'Что бы Левша сделал со своей идеей в 2027 году?',
+        options: [
+          'Подал бы заявку на грант Минпромторга на «блоху 2.0» с отечественным ПО',
+          'Вышел бы с инициативой в Госдуму запретить импортные танцующие блохи',
+          'Внедрил бы на блоху маркировку и поднял отпускную цену втрое',
+          'Запатентовал бы всё в «Титановой долине» и уехал играть в гольф'
+        ],
+        bridge: '«Владимир, зал проголосовал вот так. А если серьёзно — как сегодня в Госдуме и в Вашем Комитете по промышленности на самом деле поддерживают наших „левшей“ на предприятиях?»'
+      },
+      {
+        shortLabel: '2. Антипов',
+        tag: 'Блок 2 · Перед А.И. Антиповым (Минэкономики)',
+        story: 'Антон Чехов, «Вишнёвый сад». Купец Ермолай Лопахин — первый российский девелопер: он предлагал вырубить старый сад и отдать землю под доходные участки.',
+        question: 'Если бы Лопахин пришёл с проектом в Свердловскую область в 2027-м — чем бы всё закончилось?',
+        options: [
+          'Получил бы статус резидента ОЭЗ и построил логистический хаб (а вишню — на сувениры)',
+          'Застрял бы на этапе техприсоединения, сетей и согласований',
+          'Построил бы глэмпинг с Wi-Fi 7 и продавал бы выходные по цене Мальдив',
+          'Оставил бы сад как есть — под предлогом ESG и развития внутреннего туризма'
+        ],
+        bridge: '«Андрей, вот как коллеги видят судьбу уральского инвестора. А что на самом деле происходит с такими „Лопахиными“, когда они приходят в область?»'
+      },
+      {
+        shortLabel: '3. Долгов',
+        tag: 'Блок 3 · Перед А.С. Долговым (УБРиР)',
+        story: 'Алексей Толстой, «Золотой ключик». Кот Базилио и Лиса Алиса снова зовут Буратино закопать пять золотых на Поле чудес, обещая сказочную доходность.',
+        question: 'Как поступил бы финансово грамотный Буратино в 2027 году?',
+        options: [
+          'Положил бы 5 золотых на вклад под высокий процент и спокойно пошёл в театр',
+          'Попросил бы у Кота и Лисы лицензию ЦБ и проверил их через антифрод',
+          'Заложил бы Поле чудес в банк и на кредитные деньги построил там ЖК',
+          'Купил бы акции «Ростелекома» — на пятилетнем горизонте точно вырастут'
+        ],
+        bridge: '«Алексей, смотрите, как проголосовал зал. А если серьёзно — куда пойдут деньги бизнеса и людей в 2027 году?»'
+      },
+      {
+        shortLabel: '4. Блиц',
+        tag: 'Финал · Общий блиц ко всем',
+        story: 'Короткий прогноз зала перед тем, как свои цифры назовут приглашённые эксперты.',
+        question: 'Какой будет ключевая ставка ЦБ на конец 2027 года?',
+        options: [
+          'Ниже 10%',
+          '10–12%',
+          '13–15%',
+          'Выше 15%'
+        ],
+        bridge: '«Вот прогноз нашей команды. А теперь короткий блиц от наших гостей — какая цифра у Вас?»'
+      }
+    ];
+
+    const isCloud = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
+    const STORAGE_STATE_KEY = 'rt_poll_2027_state';
+    const STORAGE_VOTES_KEY = 'rt_poll_2027_votes';
+    const STORAGE_VOTER_KEY = 'rt_poll_2027_voter_id';
+
+    function safeGet(key, fallback) {
+      try {
+        const val = localStorage.getItem(key);
+        return val ? JSON.parse(val) : fallback;
+      } catch (e) {
+        return fallback;
+      }
+    }
+    function safeSet(key, value) {
+      try {
+        localStorage.setItem(key, JSON.stringify(value));
+      } catch (e) {}
+    }
+
+    function getVoterId() {
+      let id = safeGet(STORAGE_VOTER_KEY, null);
+      if (!id) {
+        id = 'v_' + Math.random().toString(36).slice(2, 10) + '_' + Date.now().toString(36);
+        safeSet(STORAGE_VOTER_KEY, id);
+      }
+      return id;
+    }
+
+    const voterId = getVoterId();
+    const urlParams = new URLSearchParams(window.location.search);
+    const isHostParam = urlParams.get('host') === '1';
+
+    let viewMode = isHostParam ? 'host' : 'guest';
+    let appState = safeGet(STORAGE_STATE_KEY, { step: 0, phase: 'waiting' });
+    let allVotes = safeGet(STORAGE_VOTES_KEY, []); // [{ id, step, option_idx, voter_id }]
+    let myLocalChoice = {}; // { [step]: option_idx }
+    let pollTimer = null;
+
+    // Hide host/guest switcher for real guests when cloud mode is active and not ?host=1
+    if (isCloud && !isHostParam) {
+      document.getElementById('modeSwitchWrap').classList.add('hidden');
+    }
+
+    // ---- Cloud API (Supabase REST) ----
+    function sbHeaders(extra) {
+      const base = {
+        'apikey': SUPABASE_ANON_KEY,
+        'Content-Type': 'application/json'
+      };
+      if (!SUPABASE_ANON_KEY.startsWith('sb_publishable_')) {
+        base['Authorization'] = 'Bearer ' + SUPABASE_ANON_KEY;
+      }
+      return Object.assign(base, extra || {});
+    }
+
+    async function cloudFetchAll() {
+      try {
+        const [stRes, vtRes] = await Promise.all([
+          fetch(SUPABASE_URL + '/rest/v1/poll_state?id=eq.1&select=step,phase', { headers: sbHeaders() }),
+          fetch(SUPABASE_URL + '/rest/v1/poll_votes?select=id,step,option_idx,voter_id', { headers: sbHeaders() })
+        ]);
+        if (!stRes.ok || !vtRes.ok) {
+          updateSyncBanner(false, 'Ошибка базы (' + stRes.status + '/' + vtRes.status + ') — проверьте, выполнен ли SQL-запрос в Supabase');
+          render();
+          return;
+        }
+        const rows = await stRes.json();
+        if (rows && rows.length > 0) {
+          appState = { step: Number(rows[0].step) || 0, phase: rows[0].phase || 'waiting' };
+        }
+        const vRows = await vtRes.json();
+        if (Array.isArray(vRows)) {
+          allVotes = vRows;
+          vRows.forEach(function (v) {
+            if (v.voter_id === voterId) myLocalChoice[v.step] = v.option_idx;
+          });
+        }
+        updateSyncBanner(true);
+        render();
+      } catch (err) {
+        updateSyncBanner(false);
+      }
+    }
+
+    async function setState(newStep, newPhase) {
+      appState = { step: newStep, phase: newPhase };
+      if (!isCloud) {
+        safeSet(STORAGE_STATE_KEY, appState);
+        render();
+        return;
+      }
+      render();
+      try {
+        await fetch(SUPABASE_URL + '/rest/v1/poll_state', {
+          method: 'POST',
+          headers: sbHeaders({ 'Prefer': 'resolution=merge-duplicates' }),
+          body: JSON.stringify({ id: 1, step: newStep, phase: newPhase })
+        });
+      } catch (e) {
+        updateSyncBanner(false);
+      }
+    }
+
+    async function submitVote(stepIdx, optionIdx, customVoterId) {
+      const vid = customVoterId || voterId;
+      const rowId = stepIdx + '_' + vid;
+      if (!customVoterId) myLocalChoice[stepIdx] = optionIdx;
+
+      const existingIdx = allVotes.findIndex(function (v) { return v.id === rowId; });
+      const record = { id: rowId, step: stepIdx, option_idx: optionIdx, voter_id: vid };
+      if (existingIdx >= 0) allVotes[existingIdx] = record;
+      else allVotes.push(record);
+
+      if (!isCloud) {
+        safeSet(STORAGE_VOTES_KEY, allVotes);
+        render();
+        return;
+      }
+      render();
+      try {
+        await fetch(SUPABASE_URL + '/rest/v1/poll_votes', {
+          method: 'POST',
+          headers: sbHeaders({ 'Prefer': 'resolution=merge-duplicates' }),
+          body: JSON.stringify(record)
+        });
+      } catch (e) {
+        updateSyncBanner(false);
+      }
+    }
+
+    async function resetStepVotes(stepIdx) {
+      allVotes = allVotes.filter(function (v) { return Number(v.step) !== stepIdx; });
+      delete myLocalChoice[stepIdx];
+      if (!isCloud) {
+        safeSet(STORAGE_VOTES_KEY, allVotes);
+        render();
+        return;
+      }
+      render();
+      try {
+        await fetch(SUPABASE_URL + '/rest/v1/poll_votes?step=eq.' + stepIdx, {
+          method: 'DELETE',
+          headers: sbHeaders()
+        });
+      } catch (e) {
+        updateSyncBanner(false);
+      }
+    }
+
+    function updateSyncBanner(ok, errMsg) {
+      const dot = document.getElementById('syncDot');
+      const txt = document.getElementById('syncStatusText');
+      if (!isCloud) {
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400 shrink-0';
+        txt.textContent = 'Локальный режим (предпросмотр). Для синхронизации 20 телефонов вставьте 2 ключа Supabase в код.';
+      } else if (ok) {
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400 shrink-0';
+        txt.textContent = 'Онлайн-синхронизация активна (до 20+ устройств)';
+      } else {
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-red-400 shrink-0';
+        txt.textContent = errMsg || 'Нет связи с базой — проверьте интернет или ключи Supabase';
+      }
+    }
+
+    // ---- Helpers ----
+    function getStepVotes(stepIdx) {
+      return allVotes.filter(function (v) { return Number(v.step) === stepIdx; });
+    }
+
+    function renderResultBars(container, q, votes) {
+      const total = votes.length;
+      const counts = q.options.map(function (_, i) {
+        return votes.filter(function (v) { return Number(v.option_idx) === i; }).length;
+      });
+      const maxCount = Math.max.apply(null, counts.concat([0]));
+
+      container.innerHTML = '';
+      q.options.forEach(function (optText, i) {
+        const cnt = counts[i];
+        const pct = total > 0 ? Math.round((cnt / total) * 100) : 0;
+        const isLeader = total > 0 && cnt === maxCount && cnt > 0;
+        const wrap = document.createElement('div');
+        wrap.className = 'p-3.5 rounded-xl border ' + (isLeader ? 'border-gold bg-forest/90' : 'gold-border bg-forest/55');
+
+        const top = document.createElement('div');
+        top.className = 'flex items-baseline justify-between gap-3 text-sm mb-2';
+        const label = document.createElement('span');
+        label.className = isLeader ? 'font-semibold text-ivory' : 'text-ivory/85';
+        label.textContent = optText;
+        const stat = document.createElement('span');
+        stat.className = 'shrink-0 font-semibold ' + (isLeader ? 'text-gold' : 'text-goldSoft');
+        stat.textContent = pct + '% (' + cnt + ')';
+        top.appendChild(label);
+        top.appendChild(stat);
+
+        const track = document.createElement('div');
+        track.className = 'w-full h-2 rounded-full bg-pineLight overflow-hidden';
+        const bar = document.createElement('div');
+        bar.className = 'h-full rounded-full bar-fill ' + (isLeader ? 'bg-gold' : 'bg-gold/55');
+        bar.style.width = pct + '%';
+        track.appendChild(bar);
+
+        wrap.appendChild(top);
+        wrap.appendChild(track);
+        container.appendChild(wrap);
+      });
+    }
+
+    // ---- Main Render ----
+    function render() {
+      const btnGuest = document.getElementById('btnViewGuest');
+      const btnHost = document.getElementById('btnViewHost');
+      const guestView = document.getElementById('guestView');
+      const hostView = document.getElementById('hostView');
+
+      if (viewMode === 'host') {
+        hostView.classList.remove('hidden');
+        guestView.classList.add('hidden');
+        btnHost.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-gold text-forest border border-gold';
+        btnGuest.className = 'px-3 py-1.5 rounded-lg text-xs font-medium text-muted border gold-border hover:text-ivory';
+      } else {
+        guestView.classList.remove('hidden');
+        hostView.classList.add('hidden');
+        btnGuest.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-gold text-forest border border-gold';
+        btnHost.className = 'px-3 py-1.5 rounded-lg text-xs font-medium text-muted border gold-border hover:text-ivory';
+      }
+
+      const q = QUESTIONS[appState.step] || QUESTIONS[0];
+      const votes = getStepVotes(appState.step);
+
+      // Render Guest
+      const gWaiting = document.getElementById('guestWaiting');
+      const gActive = document.getElementById('guestActive');
+      if (appState.phase === 'waiting') {
+        gWaiting.classList.remove('hidden');
+        gActive.classList.add('hidden');
+      } else {
+        gWaiting.classList.add('hidden');
+        gActive.classList.remove('hidden');
+        document.getElementById('gTag').textContent = q.tag;
+        document.getElementById('gStory').textContent = q.story;
+        document.getElementById('gQuestion').textContent = q.question;
+
+        const gOpts = document.getElementById('gOptions');
+        const gRes = document.getElementById('gResults');
+        const gBadge = document.getElementById('gPhaseBadge');
+        const gHint = document.getElementById('gVoteHint');
+        const gCount = document.getElementById('gVoteCount');
+        gCount.textContent = 'Ответов: ' + votes.length;
+
+        if (appState.phase === 'voting') {
+          gBadge.textContent = 'Идёт голосование';
+          gOpts.classList.remove('hidden');
+          gRes.classList.add('hidden');
+          const chosen = myLocalChoice[appState.step];
+          gHint.textContent = chosen !== undefined ? 'Ваш голос учтён. Ждём открытия результатов.' : 'Выберите один вариант ответа';
+
+          gOpts.innerHTML = '';
+          q.options.forEach(function (optText, i) {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            const isSelected = chosen === i;
+            btn.className = 'w-full text-left p-4 rounded-xl border text-sm sm:text-base transition-all ' +
+              (isSelected
+                ? 'border-gold bg-gold/20 text-ivory font-medium shadow-md'
+                : 'gold-border bg-forest/70 text-ivory/90 hover:bg-pineLight');
+            btn.textContent = optText;
+            btn.addEventListener('click', function () {
+              submitVote(appState.step, i);
+            });
+            gOpts.appendChild(btn);
+          });
+        } else {
+          gBadge.textContent = 'Результаты зала';
+          gOpts.classList.add('hidden');
+          gRes.classList.remove('hidden');
+          gHint.textContent = 'Итоги голосования';
+          renderResultBars(gRes, q, votes);
+        }
+      }
+
+      // Render Host
+      const stepWrap = document.getElementById('hostStepButtons');
+      stepWrap.innerHTML = '';
+      QUESTIONS.forEach(function (item, idx) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        const active = idx === appState.step;
+        b.className = 'px-3 py-2.5 rounded-xl border text-xs font-medium text-left transition-colors ' +
+          (active ? 'border-gold bg-gold/20 text-goldSoft font-semibold' : 'gold-border bg-pine/60 text-muted hover:text-ivory');
+        b.textContent = item.shortLabel;
+        b.addEventListener('click', function () {
+          setState(idx, 'voting');
+        });
+        stepWrap.appendChild(b);
+      });
+
+      document.getElementById('hTag').textContent = q.tag;
+      document.getElementById('hTitle').textContent = q.question;
+      document.getElementById('hStory').textContent = q.story;
+      document.getElementById('hVoteCount').textContent = votes.length;
+      document.getElementById('hBridge').textContent = q.bridge;
+
+      const phaseBtns = {
+        waiting: document.getElementById('btnPhaseWaiting'),
+        voting: document.getElementById('btnPhaseVoting'),
+        results: document.getElementById('btnPhaseResults')
+      };
+      Object.keys(phaseBtns).forEach(function (ph) {
+        const el = phaseBtns[ph];
+        if (appState.phase === ph) {
+          el.className = 'px-4 py-3 rounded-xl bg-gold text-forest font-semibold text-sm transition-colors';
+        } else {
+          el.className = 'px-4 py-3 rounded-xl border gold-border bg-forest/70 text-ivory text-sm font-medium hover:bg-pineLight transition-colors';
+        }
+      });
+
+      renderResultBars(document.getElementById('hResults'), q, votes);
+      document.getElementById('btnPrevStep').disabled = appState.step === 0;
+      document.getElementById('btnPrevStep').style.opacity = appState.step === 0 ? '0.4' : '1';
+      document.getElementById('btnNextStep').disabled = appState.step === QUESTIONS.length - 1;
+      document.getElementById('btnNextStep').style.opacity = appState.step === QUESTIONS.length - 1 ? '0.4' : '1';
+    }
+
+    // ---- QR Generation ----
+    function buildGuestUrl() {
+      const base = window.location.origin && window.location.origin !== 'null'
+        ? window.location.origin + window.location.pathname
+        : 'https://<ваш-ник>.github.io/<репозиторий>/';
+      return base;
+    }
+
+    let qrBuilt = false;
+    function showQrPanel() {
+      const panel = document.getElementById('qrPanel');
+      panel.classList.toggle('hidden');
+      if (!panel.classList.contains('hidden') && !qrBuilt) {
+        const url = buildGuestUrl();
+        document.getElementById('guestLinkDisplay').textContent = url;
+        const container = document.getElementById('qrContainer');
+        container.innerHTML = '';
+        try {
+          if (typeof QRCode !== 'undefined') {
+            new QRCode(container, { text: url, width: 200, height: 200, colorDark: '#091813', colorLight: '#ffffff' });
+            qrBuilt = true;
+          } else {
+            container.textContent = 'QR появится после публикации ссылки';
+          }
+        } catch (e) {
+          container.textContent = 'Откройте ссылку на хостинге для QR';
+        }
+      }
+    }
+
+    // ---- Event Listeners ----
+    document.getElementById('btnViewGuest').addEventListener('click', function () { viewMode = 'guest'; render(); });
+    document.getElementById('btnViewHost').addEventListener('click', function () { viewMode = 'host'; render(); });
+    document.getElementById('btnToggleQr').addEventListener('click', showQrPanel);
+    document.getElementById('btnCloseQr').addEventListener('click', function () { document.getElementById('qrPanel').classList.add('hidden'); });
+
+    document.getElementById('btnCopyLink').addEventListener('click', function () {
+      const text = document.getElementById('guestLinkDisplay').textContent;
+      const fb = document.getElementById('copyFeedback');
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(function () { fb.textContent = 'Ссылка скопирована!'; }).catch(function () { fb.textContent = 'Скопируйте ссылку вручную'; });
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand('copy'); fb.textContent = 'Ссылка скопирована!'; } catch (e) { fb.textContent = 'Скопируйте ссылку вручную'; }
+        document.body.removeChild(ta);
+      }
+    });
+
+    document.getElementById('btnPhaseWaiting').addEventListener('click', function () { setState(appState.step, 'waiting'); });
+    document.getElementById('btnPhaseVoting').addEventListener('click', function () { setState(appState.step, 'voting'); });
+    document.getElementById('btnPhaseResults').addEventListener('click', function () { setState(appState.step, 'results'); });
+
+    document.getElementById('btnPrevStep').addEventListener('click', function () {
+      if (appState.step > 0) setState(appState.step - 1, 'voting');
+    });
+    document.getElementById('btnNextStep').addEventListener('click', function () {
+      if (appState.step < QUESTIONS.length - 1) setState(appState.step + 1, 'voting');
+    });
+
+    document.getElementById('btnResetVotes').addEventListener('click', function () {
+      resetStepVotes(appState.step);
+    });
+
+    document.getElementById('btnDemoVote').addEventListener('click', function () {
+      const q = QUESTIONS[appState.step];
+      const randomOpt = Math.floor(Math.random() * q.options.length);
+      const fakeVoter = 'demo_' + Math.random().toString(36).slice(2, 8);
+      submitVote(appState.step, randomOpt, fakeVoter);
+    });
+
+    window.addEventListener('storage', function (e) {
+      if (e.key === STORAGE_STATE_KEY || e.key === STORAGE_VOTES_KEY) {
+        appState = safeGet(STORAGE_STATE_KEY, { step: 0, phase: 'waiting' });
+        allVotes = safeGet(STORAGE_VOTES_KEY, []);
+        render();
+      }
+    });
+
+    // Init
+    updateSyncBanner(isCloud);
+    render();
+    if (isCloud) {
+      cloudFetchAll();
+      pollTimer = setInterval(cloudFetchAll, 1500);
+    }
+  </script>
+</body>
+</html>
