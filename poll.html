@@ -80,6 +80,16 @@
         <p class="text-sm sm:text-base text-muted max-w-md mx-auto leading-relaxed">
           Вы в игре. Не закрывайте страницу — вопрос появится на этом экране автоматически, как только ведущий откроет голосование.
         </p>
+        <div class="pt-2 space-y-3">
+          <button id="btnGuestToggleQr" type="button" class="px-4 py-2 rounded-xl border gold-border bg-forest/80 text-xs font-medium text-goldSoft hover:bg-pineLight transition-colors">
+            Показать QR-код для соседа
+          </button>
+          <div id="guestQrWrap" class="hidden pt-2">
+            <div class="inline-block p-3 bg-white rounded-xl shadow-lg">
+              <div id="guestQrContainer" class="flex items-center justify-center min-w-[160px] min-h-[160px]"></div>
+            </div>
+          </div>
+        </div>
       </div>
 
       <!-- Active Question / Results Screen -->
@@ -215,6 +225,7 @@
     const QUESTIONS = [
       {
         shortLabel: '1. Смирнов',
+        guestTag: 'Блок 1',
         tag: 'Блок 1 · Перед В.В. Смирновым (Госдума)',
         story: 'Николай Лесков, «Левша». Знаменитый тульский мастер подковал английскую блоху, но после этого она перестала танцевать. Представим, что Левша работает на уральском заводе в 2027 году.',
         question: 'Что бы Левша сделал со своей идеей в 2027 году?',
@@ -228,6 +239,7 @@
       },
       {
         shortLabel: '2. Антипов',
+        guestTag: 'Блок 2',
         tag: 'Блок 2 · Перед А.И. Антиповым (Минэкономики)',
         story: 'Антон Чехов, «Вишнёвый сад». Купец Ермолай Лопахин — первый российский девелопер: он предлагал вырубить старый сад и отдать землю под доходные участки.',
         question: 'Если бы Лопахин пришёл с проектом в Свердловскую область в 2027-м — чем бы всё закончилось?',
@@ -241,6 +253,7 @@
       },
       {
         shortLabel: '3. Долгов',
+        guestTag: 'Блок 3',
         tag: 'Блок 3 · Перед А.С. Долговым (УБРиР)',
         story: 'Алексей Толстой, «Золотой ключик». Кот Базилио и Лиса Алиса снова зовут Буратино закопать пять золотых на Поле чудес, обещая сказочную доходность.',
         question: 'Как поступил бы финансово грамотный Буратино в 2027 году?',
@@ -254,6 +267,7 @@
       },
       {
         shortLabel: '4. Блиц',
+        guestTag: 'Блок 4',
         tag: 'Финал · Общий блиц ко всем',
         story: 'Короткий прогноз зала перед тем, как свои цифры назовут приглашённые эксперты.',
         question: 'Какой будет ключевая ставка ЦБ на конец 2027 года?',
@@ -509,7 +523,7 @@
       } else {
         gWaiting.classList.add('hidden');
         gActive.classList.remove('hidden');
-        document.getElementById('gTag').textContent = q.tag;
+        document.getElementById('gTag').textContent = q.guestTag;
         document.getElementById('gStory').textContent = q.story;
         document.getElementById('gQuestion').textContent = q.question;
 
@@ -627,6 +641,28 @@
     // ---- Event Listeners ----
     document.getElementById('btnViewGuest').addEventListener('click', function () { viewMode = 'guest'; render(); });
     document.getElementById('btnViewHost').addEventListener('click', function () { viewMode = 'host'; render(); });
+    let guestQrBuilt = false;
+    function toggleGuestQr() {
+      const wrap = document.getElementById('guestQrWrap');
+      wrap.classList.toggle('hidden');
+      if (!wrap.classList.contains('hidden') && !guestQrBuilt) {
+        const url = buildGuestUrl();
+        const container = document.getElementById('guestQrContainer');
+        container.innerHTML = '';
+        try {
+          if (typeof QRCode !== 'undefined') {
+            new QRCode(container, { text: url, width: 160, height: 160, colorDark: '#091813', colorLight: '#ffffff' });
+            guestQrBuilt = true;
+          } else {
+            container.textContent = 'QR появится после публикации ссылки';
+          }
+        } catch (e) {
+          container.textContent = 'Откройте ссылку на хостинге для QR';
+        }
+      }
+    }
+
+    document.getElementById('btnGuestToggleQr').addEventListener('click', toggleGuestQr);
     document.getElementById('btnToggleQr').addEventListener('click', showQrPanel);
     document.getElementById('btnCloseQr').addEventListener('click', function () { document.getElementById('qrPanel').classList.add('hidden'); });
 
