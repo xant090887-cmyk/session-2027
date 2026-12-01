@@ -323,9 +323,10 @@
 
     async function cloudFetchAll() {
       try {
+        const ts = Date.now();
         const [stRes, vtRes] = await Promise.all([
-          fetch(SUPABASE_URL + '/rest/v1/poll_state?id=eq.1&select=step,phase', { headers: sbHeaders() }),
-          fetch(SUPABASE_URL + '/rest/v1/poll_votes?select=id,step,option_idx,voter_id', { headers: sbHeaders() })
+          fetch(SUPABASE_URL + '/rest/v1/poll_state?id=eq.1&select=step,phase&_t=' + ts, { headers: sbHeaders(), cache: 'no-store' }),
+          fetch(SUPABASE_URL + '/rest/v1/poll_votes?select=id,step,option_idx,voter_id&_t=' + ts, { headers: sbHeaders(), cache: 'no-store' })
         ]);
         if (!stRes.ok || !vtRes.ok) {
           updateSyncBanner(false, 'Ошибка базы (' + stRes.status + '/' + vtRes.status + ') — проверьте, выполнен ли SQL-запрос в Supabase');
@@ -359,13 +360,19 @@
       }
       render();
       try {
-        await fetch(SUPABASE_URL + '/rest/v1/poll_state', {
-          method: 'POST',
-          headers: sbHeaders({ 'Prefer': 'resolution=merge-duplicates' }),
-          body: JSON.stringify({ id: 1, step: newStep, phase: newPhase })
+        const res = await fetch(SUPABASE_URL + '/rest/v1/poll_state?id=eq.1', {
+          method: 'PATCH',
+          headers: sbHeaders({ 'Prefer': 'return=representation' }),
+          body: JSON.stringify({ step: newStep, phase: newPhase })
         });
+        if (!res.ok) {
+          const errTxt = await res.text();
+          updateSyncBanner(false, 'Ошибка записи (' + res.status + '): ' + errTxt.slice(0, 80));
+        } else {
+          updateSyncBanner(true);
+        }
       } catch (e) {
-        updateSyncBanner(false);
+        updateSyncBanner(false, 'Ошибка сети при переключении вопроса');
       }
     }
 
@@ -386,13 +393,17 @@
       }
       render();
       try {
-        await fetch(SUPABASE_URL + '/rest/v1/poll_votes', {
+        const res = await fetch(SUPABASE_URL + '/rest/v1/poll_votes?on_conflict=id', {
           method: 'POST',
-          headers: sbHeaders({ 'Prefer': 'resolution=merge-duplicates' }),
+          headers: sbHeaders({ 'Prefer': 'resolution=merge-duplicates,return=minimal' }),
           body: JSON.stringify(record)
         });
+        if (!res.ok) {
+          const errTxt = await res.text();
+          updateSyncBanner(false, 'Ошибка голоса (' + res.status + '): ' + errTxt.slice(0, 80));
+        }
       } catch (e) {
-        updateSyncBanner(false);
+        updateSyncBanner(false, 'Ошибка сети при отправке голоса');
       }
     }
 
