@@ -9,6 +9,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script>
     tailwind.config = {
       theme: {
@@ -309,37 +310,33 @@
       document.getElementById('modeSwitchWrap').classList.add('hidden');
     }
 
-    // ---- Cloud API (Supabase REST) ----
-    function sbHeaders(extra) {
-      const base = {
-        'apikey': SUPABASE_ANON_KEY,
-        'Content-Type': 'application/json'
-      };
-      if (!SUPABASE_ANON_KEY.startsWith('sb_publishable_')) {
-        base['Authorization'] = 'Bearer ' + SUPABASE_ANON_KEY;
-      }
-      return Object.assign(base, extra || {});
-    }
+    // ---- Cloud API (Official Supabase SDK) ----
+    const sbClient = (isCloud && typeof window.supabase !== 'undefined')
+      ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+      : null;
 
     async function cloudFetchAll() {
+      if (!sbClient) {
+        updateSyncBanner(false, 'Библиотека Supabase не загрузилась');
+        return;
+      }
       try {
         const [stRes, vtRes] = await Promise.all([
-          fetch(SUPABASE_URL + '/rest/v1/poll_state?id=eq.1&select=step,phase', { headers: sbHeaders(), cache: 'no-store' }),
-          fetch(SUPABASE_URL + '/rest/v1/poll_votes?select=id,step,option_idx,voter_id', { headers: sbHeaders(), cache: 'no-store' })
+          sbClient.from('poll_state').select('step,phase').eq('id', 1),
+          sbClient.from('poll_votes').select('id,step,option_idx,voter_id')
         ]);
-        if (!stRes.ok || !vtRes.ok) {
-          updateSyncBanner(false, 'Ошибка базы (' + stRes.status + '/' + vtRes.status + ') — проверьте, выполнен ли SQL-запрос в Supabase');
+        if (stRes.error || vtRes.error) {
+          const err = stRes.error || vtRes.error;
+          updateSyncBanner(false, 'Ошибка чтения (' + (err.code || '') + '): ' + err.message);
           render();
           return;
         }
-        const rows = await stRes.json();
-        if (rows && rows.length > 0) {
-          appState = { step: Number(rows[0].step) || 0, phase: rows[0].phase || 'waiting' };
+        if (stRes.data && stRes.data.length > 0) {
+          appState = { step: Number(stRes.data[0].step) || 0, phase: stRes.data[0].phase || 'waiting' };
         }
-        const vRows = await vtRes.json();
-        if (Array.isArray(vRows)) {
-          allVotes = vRows;
-          vRows.forEach(function (v) {
+        if (Array.isArray(vtRes.data)) {
+          allVotes = vtRes.data;
+          vtRes.data.forEach(function (v) {
             if (v.voter_id === voterId) myLocalChoice[v.step] = v.option_idx;
           });
         }
@@ -352,21 +349,18 @@
 
     async function setState(newStep, newPhase) {
       appState = { step: newStep, phase: newPhase };
-      if (!isCloud) {
+      if (!isCloud || !sbClient) {
         safeSet(STORAGE_STATE_KEY, appState);
         render();
         return;
       }
       render();
       try {
-        const res = await fetch(SUPABASE_URL + '/rest/v1/poll_state?on_conflict=id', {
-          method: 'POST',
-          headers: sbHeaders({ 'Prefer': 'resolution=merge-duplicates,return=representation' }),
-          body: JSON.stringify({ id: 1, step: newStep, phase: newPhase })
-        });
-        if (!res.ok) {
-          const errTxt = await res.text();
-          updateSyncBanner(false, 'Ошибка записи (' + res.status + '): ' + errTxt.slice(0, 80));
+        const { error } = await sbClient
+          .from('poll_state')
+          .upsert({ id: 1, step: newStep, phase: newPhase }, { onConflict: 'id' });
+        if (error) {
+          updateSyncBanner(false, 'Ошибка записи: ' + error.message);
         } else {
           updateSyncBanner(true);
         }
@@ -385,21 +379,18 @@
       if (existingIdx >= 0) allVotes[existingIdx] = record;
       else allVotes.push(record);
 
-      if (!isCloud) {
+      if (!isCloud || !sbClient) {
         safeSet(STORAGE_VOTES_KEY, allVotes);
         render();
         return;
       }
       render();
       try {
-        const res = await fetch(SUPABASE_URL + '/rest/v1/poll_votes?on_conflict=id', {
-          method: 'POST',
-          headers: sbHeaders({ 'Prefer': 'resolution=merge-duplicates,return=minimal' }),
-          body: JSON.stringify(record)
-        });
-        if (!res.ok) {
-          const errTxt = await res.text();
-          updateSyncBanner(false, 'Ошибка голоса (' + res.status + '): ' + errTxt.slice(0, 80));
+        const { error } = await sbClient
+          .from('poll_votes')
+          .upsert(record, { onConflict: 'id' });
+        if (error) {
+          updateSyncBanner(false, 'Ошибка голоса: ' + error.message);
         }
       } catch (e) {
         updateSyncBanner(false, 'Ошибка сети при отправке голоса');
@@ -409,17 +400,15 @@
     async function resetStepVotes(stepIdx) {
       allVotes = allVotes.filter(function (v) { return Number(v.step) !== stepIdx; });
       delete myLocalChoice[stepIdx];
-      if (!isCloud) {
+      if (!isCloud || !sbClient) {
         safeSet(STORAGE_VOTES_KEY, allVotes);
         render();
         return;
       }
       render();
       try {
-        await fetch(SUPABASE_URL + '/rest/v1/poll_votes?step=eq.' + stepIdx, {
-          method: 'DELETE',
-          headers: sbHeaders()
-        });
+        const { error } = await sbClient.from('poll_votes').delete().eq('step', stepIdx);
+        if (error) updateSyncBanner(false, 'Ошибка сброса: ' + error.message);
       } catch (e) {
         updateSyncBanner(false);
       }
